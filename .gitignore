@@ -13,3 +13,9 @@
 !/bm08-ffmpeg
 !/test_recording.py
 !/camera_config.py
+!/relay_config.py
+!/bm08-relay.service
+!/bm08-view@.service
+!/view.py
+!/FAST-START.md
+!/test_fast_start.py

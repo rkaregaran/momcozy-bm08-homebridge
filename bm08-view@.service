@@ -1,0 +1,20 @@
+[Unit]
+Description=Private BM08 live and preview input %i
+After=bm08-relay.service
+Wants=bm08-relay.service
+[Service]
+User=homebridge
+RuntimeDirectory=bm08-view
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/bin/python3 -I /opt/bm08-mediamtx/view.py %i
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+LimitCORE=0
+StandardError=null
+Restart=always
+RestartSec=4
+[Install]
+WantedBy=multi-user.target

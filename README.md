@@ -50,6 +50,14 @@ python3 -B camera_config.py hksv --slot 2
 
 We added one entry and used the updated recording helper, which handles both manifest paths. After one restart the original pairing was intact, and we paired the second camera separately. The Pi passed a simultaneous six-second H.264 and Opus check for both feeds. We opened both live feeds in Apple Home on separate devices, triggered motion at each camera, and played a fresh clip from each with sound. The test covered simultaneous viewing and each camera's recording. See [the second-camera walkthrough](AGENTS.md#11-add-another-camera-without-replacing-the-first).
 
+## Faster previews and two viewers per camera
+
+The Pi could already stream both cameras while Home took about five seconds to open one. Our BM08s sent a keyframe about every four seconds. Keeping RTSP open alone still left each new viewer waiting for a usable picture.
+
+We raised the limit to two viewers per camera and added an optional local MediaMTX relay with a short in-memory video buffer. With that buffer the Pi started sending encrypted video in about **1.4 seconds** for either camera individually. Four simultaneous test receivers got video and audio in under three seconds each. Opening a camera felt faster on the iPhone too. These timings measure the Pi’s first packets.
+
+The original examples still use one viewer per camera. The [optional upgrade guide](FAST-START.md) includes the FFmpeg changes, private relay setup, test results and rollback. [Read the full story](https://rzkr.dev/writing/i-just-wanted-to-see-the-damn-baby-monitor-in-apple-home).
+
 ## What actually happened
 
 1. The Momcozy Mac app showed live video. Traffic measurements suggested the app was already receiving roughly 3 Mbps directly from the camera. That still left us without a stream Homebridge could open.

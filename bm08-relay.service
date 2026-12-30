@@ -1,0 +1,19 @@
+[Unit]
+Description=Private BM08 local RTSP relay
+After=network-online.target
+Wants=network-online.target
+[Service]
+DynamicUser=yes
+LoadCredential=relay.yml:/var/lib/homebridge/bm08-private/relay.yml
+ExecStart=/opt/bm08-mediamtx/mediamtx ${CREDENTIALS_DIRECTORY}/relay.yml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+LimitCORE=0
+StandardOutput=null
+StandardError=null
+[Install]
+WantedBy=multi-user.target

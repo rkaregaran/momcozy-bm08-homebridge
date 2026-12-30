@@ -60,5 +60,50 @@ def recording_args(args):
     return args[:start] + ["-vcodec", "copy"] + args[end:]
 
 
+def warm_input(args):
+    if "-i" not in args:
+        return args
+    end = args.index("-i") + 1
+    if end >= len(args) or not MANIFEST.fullmatch(args[end]):
+        return args
+    slot = 1 if args[end].endswith("/video.ffconcat") else 2
+    if slot == 2 and not args[end].endswith("/video-2.ffconcat"):
+        return args
+    if "-srtp_out_suite" in args and "-codec:v" in args:
+        mode = "live"
+        opts = [
+            "-analyzeduration",
+            "100000",
+            "-probesize",
+            "262144",
+            "-fpsprobesize",
+            "0",
+        ]
+    elif "-frames:v" in args and ("image2pipe" in args or "image2" in args):
+        mode = "preview"
+        opts = ["-threads", "1", "-analyzeduration", "1", "-probesize", "8192"]
+    else:
+        return args
+    path = f"/run/bm08-view/{mode}-{slot}.sock"
+    try:
+        import time
+
+        if not 0 <= time.time() - os.stat(path).st_mtime < 5.8:
+            return args
+    except OSError:
+        return args
+    if "-protocol_whitelist" not in args[:end]:
+        return args
+    start = args.index("-protocol_whitelist")
+    while start >= 2 and args[start - 2] in (
+        "-threads",
+        "-skip_frame",
+        "-analyzeduration",
+        "-probesize",
+    ):
+        start -= 2
+    return args[:start] + opts + ["-f", "flv", "-i", "unix:" + path] + args[end + 1 :]
+
+
 if __name__ == "__main__":
-    os.execv("/usr/bin/ffmpeg", ["ffmpeg", *recording_args(sys.argv[1:])])
+    os.execv("/usr/bin/ffmpeg", ["ffmpeg", *recording_args(warm_input(sys.argv[1:]))])

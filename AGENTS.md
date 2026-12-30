@@ -221,6 +221,12 @@ The first command tests the new feed and offers to write `video-2.ffconcat` excl
 
 If the first feed degrades, undo the new camera entry and restore the original processor if you changed it. Restart and verify the first camera is still paired and streams with sound.
 
+## 11a. Speed up previews and let two people view each camera
+
+For an existing installation, check the owner’s symptoms and time a few opens first. Follow the [optional fast startup guide](https://github.com/rkaregaran/momcozy-bm08-homebridge/blob/main/FAST-START.md). Preserve the existing pairings. Start with two slots per camera and shorter probes. If starting a feed is still slow, the tested setup uses MediaMTX and a small in-memory video buffer to let a new viewer start between keyframes. Use the relay only on loopback and keep generated credentials private.
+
+The Pi sent its first video packets in 1.37–1.42 seconds individually. With four concurrent local test receivers, all had audio and video within three seconds. Verify perceived speed in Home separately. Test two devices watching the same camera and confirm fresh recordings on both cameras. Retain the original direct inputs for recording and fallback.
+
 ## 12. Report and recover
 
 Report the results of each stage separately, including any untested features. Keep the working app and internet access intact. Local video does not establish offline startup.
