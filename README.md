@@ -2,11 +2,12 @@
 
 My BM08 had an ONVIF switch I couldn’t find anywhere in the Momcozy app. The camera reported that it supported ONVIF and that the switch was off. I signed in with my owner account, enabled it through Meari and got a local RTSP feed into Homebridge. No firmware changes. The laptop can sleep.
 
-**[Give this guide to your agent](AGENTS.md)** or follow it yourself. It includes the sign-in flow, checks before changing anything, private credential storage, the Homebridge merge, pairing and rollback.
+**[Give this guide to your agent](AGENTS.md)** or follow it yourself. It covers setup, upgrades, verification, rollback and adding another BM08.
 
 ```text
 Setup once     Owner → Momcozy → Meari → BM08
 Local viewing  BM08 → authenticated RTSP → Raspberry Pi → Apple Home
+Recording      Raspberry Pi → Apple home hub → iCloud
 ```
 
 This is an unofficial experiment on one camera. The cloud is involved during activation. I haven’t established that the camera will start offline after losing power. Keep another monitor available while testing. Don’t expose the camera to the internet.
@@ -23,7 +24,29 @@ The main stream was 2880 × 1600 HEVC. The second stream was 1280 × 720 H.264. 
 | After activation | Both RTSP paths required Digest authentication |
 | Homebridge host | Node 22.17.0, Homebridge 2.5.0, Camera FFmpeg 4.4.0, system FFmpeg 5.1.5 |
 | Service account | Verified a JPEG in memory and 175 H.264 frames in an eight-second FFmpeg test |
-| Apple Home | Standalone accessory advertised and reachable from a second machine |
+| Apple Home | Paired as a standalone accessory. Live Opus and motion-triggered recordings verified. |
+
+## Video, sound and recording
+
+| Stage | Example | Verified on the Pi 2 |
+| --- | --- | --- |
+| Live video | [Video configuration](homebridge.example.json) | Channel 102 supplies 720p H.264 for passthrough. |
+| Live sound | [Audio configuration](homebridge.audio.example.json) | The stream includes mono G.711 μ-law. System FFmpeg encodes it as Opus for Apple Home. |
+| HomeKit Secure Video | [Recording configuration](homebridge.hksv.example.json) | Local motion detection and prebuffering produced playable clips in Apple Home. Clips use AAC when Record Audio is enabled. |
+
+If the camera is already paired, start at step 8 in the [agent guide](AGENTS.md#8-add-live-sound). Keep the existing camera name, pairing and password. In Apple Home, choose When Home and When Away recording modes and set Record Audio separately. Secure Video requires a compatible home hub and an iCloud+ plan that covers the cameras you want to record. The reference camera kept its internet connection and Momcozy app access. See [Apple’s camera settings](https://support.apple.com/guide/home/cameras-hmeb54708fc8/mac) and [iCloud+ camera limits](https://support.apple.com/guide/icloud/mme054c72692/icloud).
+
+ONVIF motion polling stalled on the reference camera. Camera FFmpeg’s local scene detection on channel 102 worked. Camera FFmpeg 4.4.0 took 41.5 seconds to transcode a 12-second test sample on the Pi 2. Copying the source H.264 instead brought that down to 13.5 seconds. The [optional FFmpeg helper](bm08-ffmpeg) reproduces that change while preserving AAC, the audio-off mapping and fragmented MP4. Install it only on a dedicated platform whose cameras all have compatible H.264 feeds. The agent guide covers installation, verification and rollback.
+
+## A second BM08
+
+Use a new password, a distinct name and a separate private manifest. On the Pi, run the updated `prepare-pi` as the Homebridge account with `--slot 2`. After verifying the new stream, print a single camera object to merge into the existing `cameras` array.
+
+```sh
+python3 -B camera_config.py video --slot 2
+```
+
+Use `audio` or `hksv` to print the corresponding configuration when ready for that stage. Slot 2 uses `video-2.ffconcat` and leaves the original entry and manifest in place. Slot isolation was tested locally. Simultaneous operation of two physical cameras on one Pi still needs testing. See [the second-camera walkthrough](AGENTS.md#11-add-another-camera-without-replacing-the-first).
 
 ## What actually happened
 
@@ -48,7 +71,7 @@ The Python CLI is a portable adaptation of the original Mac setup app. The publi
 
 ### Try the offline tests
 
-Use Python 3.11+ from the repository root. This test suite uses simulated devices and no real credentials.
+Use Python 3.11+ from the repository root. The tests use simulated devices and synthetic media. For the recording test, install FFmpeg with libx264 and AAC, plus FFprobe.
 
 ```sh
 python3 -m venv .venv

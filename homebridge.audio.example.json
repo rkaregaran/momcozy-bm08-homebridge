@@ -1,0 +1,21 @@
+{
+  "platform": "Camera-ffmpeg",
+  "videoProcessor": "/usr/bin/ffmpeg",
+  "cameras": [
+    {
+      "name": "BM08",
+      "manufacturer": "Momcozy",
+      "model": "BM08",
+      "videoConfig": {
+        "source": "-protocol_whitelist file,pipe,rtsp,tcp,rtp,udp -f concat -safe 0 -i /var/lib/homebridge/bm08-private/video.ffconcat",
+        "audio": true,
+        "maxStreams": 1,
+        "maxWidth": 1280,
+        "maxHeight": 720,
+        "maxFPS": 15,
+        "vcodec": "copy",
+        "acodec": "libopus"
+      }
+    }
+  ]
+}

@@ -8,3 +8,8 @@
 !/requirements.txt
 !/homebridge.example.json
 !/test_bm08.py
+!/homebridge.audio.example.json
+!/homebridge.hksv.example.json
+!/bm08-ffmpeg
+!/test_recording.py
+!/camera_config.py

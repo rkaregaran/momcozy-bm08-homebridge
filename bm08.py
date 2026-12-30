@@ -12,8 +12,8 @@ import subprocess
 import sys
 import time
 import warnings
-from pathlib import Path
 
+from camera_config import manifest_path, slot_number
 from owner_api import Camera, Problem
 
 PRIVATE = tuple(
@@ -131,9 +131,10 @@ def probe(host, channel, password):
     return (codec, width, height)
 
 
-def save(data):
+def save(data, slot=1):
     """Run as the Homebridge service user, never as root."""
-    base = Path("/var/lib/homebridge/bm08-private")
+    path = manifest_path(slot)
+    base = path.parent
     if os.getuid() == 0 or not base.parent.is_dir():
         raise Problem("Run on the Pi as the Homebridge service user")
     base.mkdir(mode=0o700, exist_ok=True)
@@ -143,7 +144,6 @@ def save(data):
         or base.stat().st_mode & 0o077
     ):
         raise Problem("Private folder must belong to this account with mode 0700")
-    path = base / "video.ffconcat"
     with os.fdopen(
         os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb"
     ) as f:
@@ -192,7 +192,16 @@ def main():
         nargs="?",
         default="check",
     )
-    mode = parser.parse_args().action
+    parser.add_argument(
+        "--slot",
+        type=slot_number,
+        help="prepare-pi only. 1 uses video.ffconcat, 2 uses video-2.ffconcat, etc.",
+    )
+    args = parser.parse_args()
+    mode = args.action
+    if mode != "prepare-pi" and args.slot is not None:
+        parser.error("--slot is for prepare-pi only")
+    slot = args.slot or 1
     if not sys.stdin.isatty() or not sys.stderr.isatty():
         raise Problem("Use a private interactive terminal")
     host = host_address(secret("BM08 LAN IPv4 address: ").strip())
@@ -209,10 +218,10 @@ def main():
             if profile != ("h264", 1280, 720):
                 raise Problem("Profile differs from example. Adapt the config first.")
             if (
-                input("Write a new private FFmpeg file on this Pi? Type SAVE: ")
+                input(f"Create {manifest_path(slot).name} for slot {slot}? Type SAVE: ")
                 == "SAVE"
             ):
-                save(manifest(host, 102, pw))
+                save(manifest(host, 102, pw), slot)
         return
     serial = secret("BM08 serial from Device Info: ").strip()
     if not re.fullmatch(r"ppsc[a-zA-Z0-9]{16}", serial):

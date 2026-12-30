@@ -1,0 +1,64 @@
+#!/usr/bin/python3 -I
+"""H.264 recording passthrough for a dedicated BM08 Camera FFmpeg 4.4.0 platform.
+
+The plugin passes prebuffered recordings on stdin without a camera identifier.
+Use this only when every camera on the platform uses compatible H.264 video.
+No logging, no shell, and no changes to maps, audio policy or silent input.
+"""
+
+import os
+import re
+import sys
+
+MANIFEST = re.compile(
+    r"/var/lib/homebridge/bm08-private/video(?:-[1-9][0-9]?)?\.ffconcat"
+)
+SCALE = re.compile(
+    r"scale='min\(\d+,iw\)':'min\(\d+,ih\)':force_original_aspect_ratio=decrease,"
+    r"scale=trunc\(iw/2\)\*2:trunc\(ih/2\)\*2"
+)
+VIDEO_FLAGS = [
+    "-vcodec",
+    "-pix_fmt",
+    "-profile:v",
+    "-level:v",
+    "-preset",
+    "-tune",
+    "-filter:v",
+    "-b:v",
+    "-maxrate",
+    "-bufsize",
+    "-g",
+    "-sc_threshold",
+    "-force_key_frames",
+    "-r",
+]
+
+
+def recording_args(args):
+    """Preserve the original command if the plugin's argument layout changes."""
+    if len(args) < 4 or args[-3:] != [
+        "-movflags",
+        "frag_keyframe+empty_moov+default_base_moof+omit_tfhd_offset",
+        "pipe:1",
+    ]:
+        return args
+    if "-i" not in args or args.count("-vcodec") != 1:
+        return args
+    source = args[args.index("-i") + 1]
+    if not MANIFEST.fullmatch(source) and args[:4] != ["-f", "mp4", "-i", "pipe:0"]:
+        return args
+    start = args.index("-vcodec")
+    end = len(args) - 3 - int(args[-4] == "-shortest")
+    block = args[start:end]
+    if block[::2] != VIDEO_FLAGS or len(block) != 2 * len(VIDEO_FLAGS):
+        return args
+    values = dict(zip(block[::2], block[1::2]))
+    if values["-vcodec"] != "libx264" or not SCALE.fullmatch(values["-filter:v"]):
+        return args
+    # All audio, explicit maps, the optional -shortest and MP4 packaging stay intact.
+    return args[:start] + ["-vcodec", "copy"] + args[end:]
+
+
+if __name__ == "__main__":
+    os.execv("/usr/bin/ffmpeg", ["ffmpeg", *recording_args(sys.argv[1:])])

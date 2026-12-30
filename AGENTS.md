@@ -1,8 +1,10 @@
 # Give this to your agent • Momcozy BM08 to Apple Home
 
-**Goal.** Use my existing BM08 and Homebridge server to publish an authenticated local video feed to Apple Home. Keep the firmware, factory pairing and existing accessories intact. I want the camera to keep working when my laptop sleeps.
+**Goal.** Use my existing BM08 and Homebridge server to publish an authenticated local video feed to Apple Home. Keep the firmware, factory pairing and existing accessories intact. I want the camera to keep working when my laptop sleeps. Add live audio and HomeKit Secure Video only to the extent I authorize.
 
 If you received this guide by itself, get the [companion repository](https://github.com/rkaregaran/momcozy-bm08-homebridge). Review the code before running it. Treat each step below as conditional on the previous result. The human owner handles private prompts and Apple Home pairing. Keep a working alternative monitor throughout setup.
+
+**Choose a starting point.** For working paired video, go to step 8. For working audio, go to step 9. For an additional BM08, read step 11 before preparing files.
 
 ## Ground rules
 
@@ -76,7 +78,7 @@ Take a Homebridge backup first. Keep configuration and package backups private. 
 sudo hb-service add @homebridge-plugins/homebridge-camera-ffmpeg@4.4.0 --no-audit --no-fund
 ```
 
-Copy the reviewed `bm08.py` and `owner_api.py` to a trusted directory readable by the Homebridge account on the Pi. Do not transfer the Mac virtual environment. These LAN-only steps use Python’s standard library and system FFmpeg. In a private interactive terminal on the Pi, from that directory, run
+Copy the reviewed `bm08.py`, `owner_api.py` and `camera_config.py` to a trusted directory readable by the Homebridge account on the Pi. Do not transfer the Mac virtual environment. These LAN-only steps use Python’s standard library and system FFmpeg. In a private interactive terminal on the Pi, from that directory, run
 
 ```sh
 sudo -u homebridge python3 -B bm08.py prepare-pi
@@ -110,8 +112,110 @@ Look for the camera in Homebridge logs privately. Never paste the setup code. Ve
 
 The owner adds the **camera** separately on an [iPhone or iPad](https://support.apple.com/en-us/104998) under Home → + → Add Accessory → More Options. Select the new BM08 accessory and enter its HomeKit setup code privately. The camera password and pairing code serve different purposes. Have the owner check moving video, close the setup app, let the laptop sleep and open the stream again.
 
-## 8. Report and recover
+## 8. Add live sound
 
-Report separately whether account access, ONVIF, authenticated RTSP, Pi output, HomeKit discovery, pairing and moving video passed. Mark anything not tested. Leave audio, recording, firewall rules and internet access unchanged unless separately requested. Local video alone cannot establish offline startup.
+**Already paired? Start here.** Keep the working camera name, plugin instance, manifest and HomeKit pairing. Do not run `enable` or write a new password if the feed already works. The remaining commands assume the slot 1 manifest from step 5. Substitute the correct filename for other slots.
 
-If Homebridge fails, undo just the new camera entry or restore the known-good backup if nothing else changed. Restart and verify the existing accessories. Remove only newly created private files after checking they are no longer referenced. If this setup enabled ONVIF, the owner can use `.venv/bin/python -B bm08.py disable` to turn it off. This does not restore a previous password. Verify both the reported state and the local listener. If the owner already paired the camera, they can remove that accessory in Apple Home.
+Get the owner's approval for microphone audio. Back up the working video configuration. Check the stream and the **same FFmpeg binary the plugin uses**. On the reference Pi this was the system binary.
+
+```sh
+sudo -u homebridge /usr/bin/ffprobe -v quiet \
+  -protocol_whitelist file,pipe,rtsp,tcp,rtp,udp -f concat -safe 0 \
+  -i /var/lib/homebridge/bm08-private/video.ffconcat \
+  -show_entries stream=codec_type,codec_name,sample_rate,channels,width,height -of json
+/usr/bin/ffmpeg -hide_banner -encoders 2>/dev/null | grep -E 'libopus|libfdk_aac| aac '
+```
+
+Expect H.264 video and mono `pcm_mulaw` (G.711 μ-law) at 8 kHz on channel 102. Check for an actual audio track and the `libopus` encoder. A missing microphone track cannot be fixed by changing the output codec. If the track or encoder differs, investigate before applying the example.
+
+Test the live path with the output discarded. Require a successful exit, advancing frames and audio output. A quiet room can yield silence. Check sound privately at playback.
+
+```sh
+sudo -u homebridge /usr/bin/ffmpeg -nostdin -loglevel quiet \
+  -protocol_whitelist file,pipe,rtsp,tcp,rtp,udp -f concat -safe 0 \
+  -i /var/lib/homebridge/bm08-private/video.ffconcat \
+  -map 0:v:0 -map 0:a:0 -c:v copy -c:a libopus -application lowdelay \
+  -frame_duration 20 -ar 24000 -ac 1 -b:a 24k -t 6 -progress pipe:1 -f null -
+```
+
+Compare [the audio example](https://github.com/rkaregaran/momcozy-bm08-homebridge/blob/main/homebridge.audio.example.json) with the live video platform. Change only `videoConfig.audio` to `true` and `videoConfig.acodec` to `"libopus"` for the intended camera. The system binary lacked the default `libfdk_aac` encoder. Preserve `vcodec: copy`. Leave talkback off. Restart with approval.
+
+Open the camera in Home, check the volume button and privately verify sound. Close it and reopen it. On the original Pi, both live sessions logged Opus. The example permits one live viewer. Close the Mac viewer before testing the phone. The audio output setting for live video is independent of recorded audio.
+
+## 9. Decide whether to record
+
+Do not enable recording solely because a camera is paired. Confirm all of the following first.
+
+- The owner wants motion clips in iCloud and understands who can view them. Agree on **When Home**, **When Away**, the motion filter and **Record Audio** separately. Leave sharing, notifications, face recognition and activity zones unchanged unless requested.
+- An [Apple home hub](https://support.apple.com/en-us/102557) is active and the [iCloud+ plan](https://support.apple.com/guide/icloud/mme054c72692/icloud) covers the intended number of cameras. This requires internet access for the Apple hub. The setup leaves the vendor app available.
+- The service account can read the already verified H.264 track. The system FFmpeg has a working AAC encoder for recording. The Pi can sustain motion detection and a short in-memory prebuffer plus live viewing. Check CPU, temperature, memory, stream errors and camera availability under load.
+- A fresh backup of the working live video and audio configuration exists. A restart affects other accessories.
+
+### Pick a motion source
+
+The test unit advertised the ONVIF motion topic and accepted a subscription. Event polling timed out twice, and the camera temporarily became unreachable. It recovered without a reset. We stopped polling. **Skip ONVIF event subscriptions for this recipe.** This does not require turning off the camera’s ONVIF setting.
+
+Camera FFmpeg analyzes keyframes from channel 102 locally. Keyframes are intermittent. Brief or subtle movement may be missed and lighting changes can trigger events. The example uses a scene-change threshold of 0.02 and a 12-second motion timeout. This timeout is independent of clip length.
+
+### Pick the recording processor
+
+Camera FFmpeg 4.4.0 transcodes recordings even with live `vcodec: copy`. Our Pi 2 needed 41.5 seconds for a 12-second sample. If the standard processor keeps up, keep it. The custom helper is optional.
+
+On a constrained host the [BM08 helper](https://github.com/rkaregaran/momcozy-bm08-homebridge/blob/main/bm08-ffmpeg) replaces just the recognized recording video-encoding arguments with H.264 passthrough. It preserves AAC, the plugin's audio maps, the silent track when recorded audio is off, and fragmented MP4 packaging. The equivalent test took 13.5 seconds including startup.
+
+**Scope matters.** `videoProcessor` applies to the entire platform. Prebuffered requests arrive through stdin without a camera ID. Use this helper only on a dedicated platform whose cameras all supply compatible native H.264, with no required video transforms or privacy masks. If sharing with other models, leave the platform processor intact. Passthrough keeps the source size, bitrate, frame rate and keyframe spacing. It cannot enforce the hub’s requested encoding parameters. Retest after any plugin or firmware update. An unrecognized command falls back to the plugin's normal conversion.
+
+Run the included tests from the reviewed checkout before installation. The media test requires FFmpeg with libx264 and AAC, and FFprobe. It uses synthetic video and a test tone. Check that it ran rather than skipped. The helper assumes Linux with `/usr/bin/python3` and `/usr/bin/ffmpeg`. Install it once per dedicated platform, from the repository root on the Pi. Review any existing helper before replacing it.
+
+```sh
+sudo -u homebridge test -x /usr/bin/python3
+sudo -u homebridge test -x /usr/bin/ffmpeg
+sudo -u homebridge test -d /var/lib/homebridge/bm08-private
+sudo -u homebridge sh -c 'set -C; umask 077; cat > /var/lib/homebridge/bm08-private/bm08-ffmpeg' < bm08-ffmpeg &&
+  sudo -u homebridge chmod 700 /var/lib/homebridge/bm08-private/bm08-ffmpeg
+```
+
+## 10. Add Secure Video and verify the result
+
+Use [the full platform example](https://github.com/rkaregaran/momcozy-bm08-homebridge/blob/main/homebridge.hksv.example.json) as a comparison. Update the existing BM08. Preserve the original name, other cameras, unrelated settings and service-account ownership.
+
+| Location | Recording settings |
+| --- | --- |
+| Platform | Use `/var/lib/homebridge/bm08-private/bm08-ffmpeg` only if installed and appropriate. Otherwise keep the working processor. |
+| Camera | `motion: true`, `ffmpegMotionDetection: true`, `ffmpegMotionSensitivity: 0.02`, `motionTimeout: 12` |
+| Camera’s `videoConfig` | Keep the live audio settings. Add `recording: true`, `prebuffer: true` and `subSource` equal to that camera's existing channel 102 `source`. |
+
+Check the JSON, diff it privately against the backup, restart with approval and wait for BM08 to be advertised. Verify the accessory remains paired, FFmpeg motion detection starts and live sound still works. The plugin starts its prebuffer when Apple Home activates recording. The two ongoing reads plus a live viewer worked on the reference camera. Avoid exposing unfiltered logs, process arguments or private manifests.
+
+In Apple Home, select **the intended camera → Accessory Settings → Recording Options**. On the original setup we selected **Stream and Record** (also called **Stream & Allow Recording**) for both home and away. Under **More Options**, we selected **Any Motion is Detected** and switched **Record Audio** on. Follow the owner's choices. If the controls are missing, allow time for the new HomeKit services to sync, reopen Home and check the owner’s iPhone. We kept the original pairing. Verify both effective modes and the audio switch after sync.
+
+1. Confirm the plugin received a recording configuration and reports recording active for the current occupancy mode. Live sound alone does not confirm recorded sound.
+2. Have the owner walk through the view for about 10 seconds when convenient, then step out. Do not ask for a clip. Watch for motion detection, a recording stream request from the hub, nonzero fragments and a normal close in the private log.
+3. Confirm a **new clip for that BM08** appears on the [Home timeline](https://support.apple.com/guide/home/cameras-hmeb54708fc8/mac). Check that playback advances. Have the owner check sound privately if requested. Distinguish a configured Away mode from a test while everyone is actually away.
+4. Reopen live view and check other accessories. In the original test Home showed clips of 16 and 68 seconds. We played the shorter clip and verified the recorded-audio flag. We did not grade the sound or independently test an occupancy transition.
+
+## 11. Add another camera without replacing the first
+
+Use a separate serial, MAC check, stable LAN lease, unique name, random camera password and private manifest per device. Confirm iCloud+ capacity and simultaneous load first. A matching model number is only a starting point. Recheck firmware, channels, authentication and codecs. Repeat the owner checks for the new unit only.
+
+Use the updated `bm08.py`, `owner_api.py` and `camera_config.py` together. From a reviewed checkout on the Pi, after verifying the new camera, run
+
+```sh
+sudo -u homebridge python3 -B bm08.py prepare-pi --slot 2
+python3 -B camera_config.py video --slot 2
+python3 -B camera_config.py audio --slot 2
+python3 -B camera_config.py hksv --slot 2
+```
+
+The first command tests the new unit and offers to write `video-2.ffconcat` exclusively. It leaves slot 1’s `video.ffconcat` untouched. The other commands only print alternative camera objects. Append **one** new camera to the existing `cameras` array. Start with video, then apply the approved stage changes to that same entry. For recording, double-check both `source` and `subSource` point to slot 2. A shared processor must be safe for every camera. An older single-camera helper may recognize only the original manifest. Compare it with this version before use.
+
+Pair the new accessory separately. Test the two cameras together, then trigger each in turn and check its own timeline. Roll back the new entry if the original degrades. Slot isolation was tested locally. Running multiple physical BM08s on one Pi still needs field validation.
+
+## 12. Report and recover
+
+Report the results of each stage separately, including any untested features. Keep the working app and internet access intact. Local video does not establish offline startup.
+
+- **Recording** — switch both Home modes to Stream if the owner wants to stop recording. Restore the previous camera entry and processor to stop motion detection and prebuffering. Restart and verify live sound. Previously saved clips follow Apple’s retention policy.
+- **Live sound** — before recording is added, return `audio` to its previous value and restore or remove `acodec` as appropriate. If recording is active, review its sound requirements first.
+- **Homebridge** — undo just your changes, preserving unrelated accessories. Restore a full backup only if nothing else changed. Verify the service and existing cameras. Remove only unused files you created with owner approval.
+- **Camera** — if this setup enabled ONVIF and the owner wants it off, use `.venv/bin/python -B bm08.py disable`. A password change may persist. Verify the state and listener. Never remove an existing pairing just to refresh Home’s controls.
