@@ -1,0 +1,10 @@
+*
+!/.gitignore
+!/README.md
+!/AGENTS.md
+!/NOTICES.txt
+!/owner_api.py
+!/bm08.py
+!/requirements.txt
+!/homebridge.example.json
+!/test_bm08.py
