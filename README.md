@@ -10,7 +10,7 @@ Local viewing  BM08 → authenticated RTSP → Raspberry Pi → Apple Home
 Recording      Raspberry Pi → Apple home hub → iCloud
 ```
 
-This is an unofficial experiment on one camera. The cloud is involved during activation. I haven’t established that the camera will start offline after losing power. Keep another monitor available while testing. Don’t expose the camera to the internet.
+This is an unofficial setup tested on two BM08s. The cloud is involved during activation. I haven’t established that the camera will start offline after losing power. Keep another monitor available while testing. Don’t expose the camera to the internet.
 
 ## The part that made a Pi 2 work
 
@@ -40,13 +40,15 @@ ONVIF motion polling stalled on the reference camera. Camera FFmpeg’s local sc
 
 ## A second BM08
 
-Use a new password, a distinct name and a separate private manifest. On the Pi, run the updated `prepare-pi` as the Homebridge account with `--slot 2`. After verifying the new stream, print a single camera object to merge into the existing `cameras` array.
+The second BM08 showed live video in Momcozy under a shared account. Setup stopped at the owner check. After the owner reset and paired only that unit under the intended account, the private owner sign-in enabled ONVIF. If you have access to the original owner account, use it directly.
+
+On the Pi, run `prepare-pi --slot 2` as the Homebridge service account to verify the second video feed and prepare a separate private manifest. After checking audio, generate the camera entry for the desired stage. We used the full recording entry.
 
 ```sh
-python3 -B camera_config.py video --slot 2
+python3 -B camera_config.py hksv --slot 2
 ```
 
-Use `audio` or `hksv` to print the corresponding configuration when ready for that stage. Slot 2 uses `video-2.ffconcat` and leaves the original entry and manifest in place. Slot isolation was tested locally. Simultaneous operation of two physical cameras on one Pi still needs testing. See [the second-camera walkthrough](AGENTS.md#11-add-another-camera-without-replacing-the-first).
+We added one entry and used the updated recording helper, which handles both manifest paths. After one restart the original pairing was intact, and we paired the second camera separately. The Pi passed a simultaneous six-second H.264 and Opus check for both feeds. We opened both live feeds in Apple Home on separate devices, triggered motion at each camera, and played a fresh clip from each with sound. The test covered simultaneous viewing and each camera's recording. See [the second-camera walkthrough](AGENTS.md#11-add-another-camera-without-replacing-the-first).
 
 ## What actually happened
 

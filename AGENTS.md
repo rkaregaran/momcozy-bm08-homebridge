@@ -11,7 +11,7 @@ If you received this guide by itself, get the [companion repository](https://git
 - Only work on the camera the owner identifies. No network sweep, default password attempts, app session imports, screen capture, firmware flashing, router changes or port forwarding.
 - Never ask for passwords, serials, pairing codes, screenshots of the camera, complete logs or account responses in chat. Run interactive steps in a private terminal controlled by the owner. Avoid remote consoles that record input. Disable debug logs. Do not copy private files to a repository.
 - Read-only checks come first. Have the owner approve changes to the camera, plugin installation, Homebridge configuration and any restart. Explain that a fresh sign-in may log out another device, and activation can interrupt monitoring. Stop if someone is relying on this feed.
-- This is a community experiment on one US-region BM08. The standalone CLI was adapted from a private Mac app and tested against simulated cloud responses. Do not assume that a different model, region, build or account has the same permissions. The camera and the client must share a trusted LAN for the MAC check.
+- This is a community experiment on two US-region BM08s. The standalone CLI was adapted from a private Mac app and tested against simulated cloud responses. Do not assume that a different model, region, build or account has the same permissions. The camera and the client must share a trusted LAN for the MAC check.
 
 ## 1. Establish identity and inspect the server
 
@@ -196,9 +196,11 @@ In Apple Home, select **the intended camera → Accessory Settings → Recording
 
 ## 11. Add another camera without replacing the first
 
-Use a separate serial, MAC check, stable LAN lease, unique name, random camera password and private manifest per device. Confirm iCloud+ capacity and simultaneous load first. A matching model number is only a starting point. Recheck firmware, channels, authentication and codecs. Repeat the owner checks for the new unit only.
+Confirm the iCloud+ plan covers both cameras. Record the first camera's working configuration and pairing status before making changes. Use a distinct name, dedicated random password and private manifest for each camera. Verify the new unit's model, current LAN address and MAC against Momcozy Device Info before applying the owner checks in steps 1–4.
 
-Use the updated `bm08.py`, `owner_api.py` and `camera_config.py` together. From a reviewed checkout on the Pi, after verifying the new camera, run
+**A shared camera can stream in Momcozy and still fail the owner check.** On the second test unit, sign-in succeeded but the provider marked the camera as shared, and the setup client stopped before writing. Use the account that originally paired that camera. In our test, the household reset **only the second unit** and paired it to the intended owner account in Momcozy. A reset is optional if the original owner can sign in. Resetting can remove the unit's configuration and sharing, so have the owner decide and verify live view and the current device details afterward. The next private owner sign-in succeeded and enabled ONVIF.
+
+On the Pi, use the updated `bm08.py`, `owner_api.py` and `camera_config.py` together.
 
 ```sh
 sudo -u homebridge python3 -B bm08.py prepare-pi --slot 2
@@ -207,9 +209,17 @@ python3 -B camera_config.py audio --slot 2
 python3 -B camera_config.py hksv --slot 2
 ```
 
-The first command tests the new unit and offers to write `video-2.ffconcat` exclusively. It leaves slot 1’s `video.ffconcat` untouched. The other commands only print alternative camera objects. Append **one** new camera to the existing `cameras` array. Start with video, then apply the approved stage changes to that same entry. For recording, double-check both `source` and `subSource` point to slot 2. A shared processor must be safe for every camera. An older single-camera helper may recognize only the original manifest. Compare it with this version before use.
+The first command tests the new feed and offers to write `video-2.ffconcat` exclusively. The rest print alternative camera objects for one entry. On the second test unit we verified channel 102 as 720p H.264 with mono 8 kHz G.711 μ-law and tested Opus on the Pi before merging. Then we used the full `hksv` entry in one restart.
 
-Pair the new accessory separately. Test the two cameras together, then trigger each in turn and check its own timeline. Roll back the new entry if the original degrades. Slot isolation was tested locally. Running multiple physical BM08s on one Pi still needs field validation.
+1. Back up the working config and FFmpeg helper privately. Append only the new camera object to the existing `cameras` array. Compare the result with the backup after excluding the new entry. For recording, check that the second camera's `source` and `subSource` both reference `video-2.ffconcat`. Leave the original camera entry, pairing and manifest in place.
+2. If you installed the old single-camera helper, compare it with the current helper before updating. The current helper recognizes the numbered manifests and handles compatible prebuffered recording requests. The processor is shared by the platform, so apply the compatibility checks in step 9 to both cameras.
+3. Restart once. Wait for both accessories to advertise and verify the first is still paired. Pair the second accessory separately in the owner's Home app. Apply the owner's recording choices to the second camera. In our test we enabled recording for home and away with any motion and recorded audio.
+4. Run the six-second video and Opus check from step 8 for both manifests concurrently, with output discarded. Use the same FFmpeg and service account as Homebridge. Check for advancing video frames, successful audio encoding and recent media errors. Both checks completed on the Pi 2.
+5. Open both Home live feeds at the same time on separate Apple devices. Check video and sound on both. Trigger motion at each camera, then play a newly created clip from each timeline and check its sound. Keep playback private. Check the pairing and recording flags for both devices and look for recording requests, fragments and normal closes in the private log.
+
+**Results.** Both simultaneous live feeds and a fresh clip from each timeline played with sound. Homebridge reported recording and recording audio active for both. Its log confirmed completed recordings for camera two. The owner verified the first camera's new clip in Home. This tested two units on one Pi for live viewing and per-camera recording. It did not measure sustained load, require the two clips to be created concurrently or test an occupancy transition.
+
+If the first feed degrades, undo the new camera entry and restore the original processor if you changed it. Restart and verify the first camera is still paired and streams with sound.
 
 ## 12. Report and recover
 
